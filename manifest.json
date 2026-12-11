@@ -1,0 +1,24 @@
+{
+  "name": "Three-Stock Tracker",
+  "short_name": "Stocks $",
+  "description": "Track DVLT, Anthropic (ANT), Google Class C (GOOG — Lantz & Ariel), and their combined total across Pre-Market, Market, and Post-Market sessions.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#22c55e",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
