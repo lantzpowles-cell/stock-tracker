@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="3-Stock Tracker" />
   <title>3-Stock Tracker — DVLT · ANT · GOOG</title>
-  <meta name="description" content="Track DVLT, Anthropic (ANT), Google Class C (GOOG — Lantz & Ariel), and their combined total across Pre-Market, Market, and Post-Market sessions." />
+  <meta name="description" content="Real-time tracker for DVLT, Anthropic (ANT), Google Class C (GOOG — Lantz & Ariel), and their combined total across Pre-Market, Market, and Post-Market sessions." />
   <link rel="manifest" href="./manifest.json" />
   <link id="faviconLink" rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -58,7 +58,7 @@
         --success: #22c55e;
         --warning: #f59e0b;
         --error: #f87171;
-        --chart-1: #22c55e;
+        --chart-1: #4ade80;
         --chart-2: #60a5fa;
         --chart-3: #c084fc;
       }
@@ -69,6 +69,7 @@
     body {
       background-color: var(--background);
       color: var(--foreground);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0;
       padding: 0;
       -webkit-font-smoothing: antialiased;
@@ -104,6 +105,10 @@
     }
     .subtle-btn:hover {
       border-color: var(--muted-foreground);
+    }
+    .subtle-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
     .primary-btn {
       background-color: var(--primary);
@@ -156,18 +161,18 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
     }
     @keyframes flashUp {
-      0% { background-color: color-mix(in srgb, var(--success) 16%, var(--card)); }
+      0% { background-color: color-mix(in srgb, var(--success) 18%, var(--card)); }
       100% { background-color: var(--card); }
     }
     @keyframes flashDown {
-      0% { background-color: color-mix(in srgb, var(--error) 16%, var(--card)); }
+      0% { background-color: color-mix(in srgb, var(--error) 18%, var(--card)); }
       100% { background-color: var(--card); }
     }
     .flash-up {
-      animation: flashUp 550ms ease-out;
+      animation: flashUp 600ms ease-out;
     }
     .flash-down {
-      animation: flashDown 550ms ease-out;
+      animation: flashDown 600ms ease-out;
     }
     input.no-spin::-webkit-outer-spin-button,
     input.no-spin::-webkit-inner-spin-button {
@@ -189,7 +194,7 @@
           id="openHomeBtnIcon"
           type="button"
           class="app-icon-badge w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-2xl font-extrabold leading-none select-none cursor-pointer"
-          title="Home Screen Icon &amp; Shortcut Options"
+          title="Home Screen Setup"
           aria-label="Open Home Screen setup"
         >$</button>
         <div class="min-w-0">
@@ -197,7 +202,7 @@
             Three-Stock Tracker
           </h1>
           <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
-            DVLT · Anthropic (ANT) · Google Class C (GOOG — Lantz &amp; Ariel) · Pre, Market &amp; Post.
+            DVLT · Anthropic (ANT) · Google Class C (GOOG — Lantz &amp; Ariel) · Real-Time Pre, Market &amp; Post.
           </p>
         </div>
       </div>
@@ -210,20 +215,23 @@
           <button data-session="post" type="button" class="seg-btn px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer" aria-pressed="true">Post</button>
         </div>
 
-        <span id="feedStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
-          <span id="feedDot" class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
-          <span id="feedStatusText">Live</span>
-        </span>
+        <button
+          id="feedStatusBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer hover:border-[var(--muted-foreground)]"
+          title="Live market feed settings &amp; status"
+        >
+          <span id="feedDot" class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>
+          <span id="feedStatusText" class="tabular-nums">Connecting…</span>
+        </button>
+
+        <button id="refreshNowBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer" title="Fetch live market quotes now">
+          Refresh
+        </button>
         <button id="toggleLiveBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">
           Pause
         </button>
-        <button id="stepTickBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer" title="Advance prices by one tick">
-          Tick
-        </button>
-        <button id="openHomeBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer" title="Add to Home Screen &amp; Download">
-          Home Screen
-        </button>
-        <button id="resetBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer" title="Reset to default stocks">
+        <button id="resetBtn" type="button" class="subtle-btn px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer" title="Reset defaults">
           Reset
         </button>
       </div>
@@ -233,6 +241,71 @@
     <main aria-label="Tracked Stocks and Combined Total" class="grid grid-cols-1 md:grid-cols-2 gap-4" id="cardsGrid">
       <!-- 3 Stock Cards + 4th Total Card rendered here -->
     </main>
+  </div>
+
+  <!-- Live Feed Settings Modal -->
+  <div id="feedModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="feedModalTitle">
+    <div class="card-surface rounded-xl w-full max-w-md p-5 space-y-4 shadow-lg max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+        <h2 id="feedModalTitle" class="text-base font-semibold text-[var(--foreground)]">Live Market Data Feed</h2>
+        <button id="closeFeedModalBtn" type="button" class="subtle-btn px-2 py-1 rounded text-xs cursor-pointer">
+          Close
+        </button>
+      </div>
+
+      <div class="rounded-lg p-3 border border-[var(--card-border)] bg-[var(--background)] space-y-1 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">Active Source</span>
+          <span id="feedSourceDetail" class="font-semibold text-[var(--foreground)]">Yahoo Finance Live</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">Last Verified Sync</span>
+          <span id="feedLastSyncDetail" class="font-medium tabular-nums text-[var(--foreground)]">Pending…</span>
+        </div>
+        <div id="feedErrorDetail" class="hidden text-xs pt-1" style="color: var(--error);"></div>
+      </div>
+
+      <form id="feedSettingsForm" class="space-y-3.5">
+        <div>
+          <label for="pollIntervalSelect" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Auto-Refresh Interval</label>
+          <select id="pollIntervalSelect" class="field-input w-full rounded-md px-2.5 py-1.5 text-sm">
+            <option value="10">Every 10 seconds</option>
+            <option value="15">Every 15 seconds (Default)</option>
+            <option value="30">Every 30 seconds</option>
+            <option value="60">Every 60 seconds</option>
+          </select>
+        </div>
+
+        <div class="pt-2 border-t border-[var(--card-border)] space-y-1.5">
+          <label for="finnhubKeyInput" class="block text-xs font-medium text-[var(--foreground)]">
+            Optional: Finnhub API Key (Sub-Second WebSocket)
+          </label>
+          <input id="finnhubKeyInput" type="password" autocomplete="off" class="field-input w-full rounded-md px-2.5 py-1.5 text-sm font-mono" placeholder="Paste free key from finnhub.io (optional)" />
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Live Yahoo Finance quotes work automatically with no key. Adding a free Finnhub key enables direct sub-second WebSocket trade streaming on NASDAQ stocks (ANT, GOOG) alongside Yahoo extended-hours &amp; OTC (DVLT).
+          </p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="customProxyInput" class="block text-xs font-medium text-[var(--foreground)]">
+            Optional: Custom Proxy URL
+          </label>
+          <input id="customProxyInput" type="url" class="field-input w-full rounded-md px-2.5 py-1.5 text-xs font-mono" placeholder="https://your-worker.workers.dev/?url=" />
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Leave blank to use the built-in automatic proxy fallback chain.
+          </p>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--card-border)]">
+          <button id="cancelFeedModalBtn" type="button" class="subtle-btn px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" class="primary-btn px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer">
+            Save &amp; Sync Now
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Home Screen / Icon Setup Modal -->
@@ -250,45 +323,22 @@
           $
         </div>
         <div class="min-w-0 space-y-1">
-          <div class="text-sm font-semibold text-[var(--foreground)]">3-Stock Tracker Icon</div>
+          <div class="text-sm font-semibold text-[var(--foreground)]">3-Stock Tracker PWA</div>
           <p class="text-xs text-[var(--muted-foreground)]">
-            Green app icon with a bold black <strong>$</strong>, embedded as favicon, Apple Touch icon, and web app manifest icon.
+            Green app icon with a bold black <strong>$</strong>, tracking live Pre-Market, Market, and Post-Market quotes.
           </p>
         </div>
       </div>
 
       <div class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
         <div class="rounded-lg p-3 border border-[var(--card-border)] bg-[var(--background)] space-y-1">
-          <div class="font-semibold text-[var(--foreground)]">iPhone / iPad (Safari)</div>
-          <p>Open the downloaded or hosted page in Safari, tap the <strong>Share</strong> icon, then choose <strong>Add to Home Screen</strong>.</p>
+          <div class="font-semibold text-[var(--foreground)]">Android (Galaxy S24+ Chrome)</div>
+          <p>Tap <strong>⋮</strong> (top-right) → <strong>Add to Home screen</strong> → <strong>Install</strong>.</p>
         </div>
         <div class="rounded-lg p-3 border border-[var(--card-border)] bg-[var(--background)] space-y-1">
-          <div class="font-semibold text-[var(--foreground)]">Android (Chrome)</div>
-          <p>Tap the <strong>⋮</strong> menu in Chrome and select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</p>
+          <div class="font-semibold text-[var(--foreground)]">Samsung Internet</div>
+          <p>Tap <strong>☰</strong> (bottom-right) → <strong>Add page to</strong> → <strong>Home screen</strong>.</p>
         </div>
-        <div class="rounded-lg p-3 border border-[var(--card-border)] bg-[var(--background)] space-y-1">
-          <div class="font-semibold text-[var(--foreground)]">Keep Editing From Chat</div>
-          <p>Anytime you ask for updates in this chat, this app updates right here and you can download the latest copy with one click.</p>
-        </div>
-      </div>
-
-      <div id="exportStatus" class="hidden text-xs rounded-md px-3 py-2 border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></div>
-
-      <div id="copyFallbackWrap" class="hidden space-y-1.5">
-        <label for="copyFallbackText" class="block text-xs text-[var(--muted-foreground)]">Tap inside, select all, and copy:</label>
-        <textarea id="copyFallbackText" readonly rows="3" class="field-input w-full rounded-md p-2 text-xs font-mono"></textarea>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--card-border)]">
-        <button id="copyHtmlBtn" type="button" class="subtle-btn px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer">
-          Copy HTML
-        </button>
-        <button id="downloadIconBtn" type="button" class="subtle-btn px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer">
-          Download Icon (.png)
-        </button>
-        <button id="downloadAppBtn" type="button" class="primary-btn px-3.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">
-          Download App (.html)
-        </button>
       </div>
     </div>
   </div>
@@ -314,7 +364,7 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="editTicker" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Ticker</label>
-            <input id="editTicker" type="text" maxlength="8" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm uppercase font-medium" placeholder="DVLT" />
+            <input id="editTicker" type="text" maxlength="10" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm uppercase font-medium" placeholder="DVLT" />
           </div>
           <div>
             <label for="editSector" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Sector</label>
@@ -325,29 +375,6 @@
         <div>
           <label for="editName" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Company Name</label>
           <input id="editName" type="text" maxlength="44" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm" placeholder="Datavault AI Inc." />
-        </div>
-
-        <!-- Session Prices -->
-        <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
-          <div class="text-xs font-medium text-[var(--muted-foreground)]">Session Prices ($)</div>
-          <div class="grid grid-cols-2 gap-2.5">
-            <div>
-              <label for="editPrevClose" class="block text-xs text-[var(--muted-foreground)] mb-1">Prev Close</label>
-              <input id="editPrevClose" type="number" step="any" min="0.0001" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm tabular-nums" />
-            </div>
-            <div>
-              <label for="editPrePrice" class="block text-xs text-[var(--muted-foreground)] mb-1">Pre-Market</label>
-              <input id="editPrePrice" type="number" step="any" min="0.0001" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm tabular-nums" />
-            </div>
-            <div>
-              <label for="editMarketPrice" class="block text-xs text-[var(--muted-foreground)] mb-1">Market</label>
-              <input id="editMarketPrice" type="number" step="any" min="0.0001" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm tabular-nums" />
-            </div>
-            <div>
-              <label for="editPostPrice" class="block text-xs text-[var(--muted-foreground)] mb-1">Post-Market</label>
-              <input id="editPostPrice" type="number" step="any" min="0.0001" required class="field-input w-full rounded-md px-2.5 py-1.5 text-sm tabular-nums" />
-            </div>
-          </div>
         </div>
 
         <!-- Account Mode & Shares -->
@@ -394,7 +421,7 @@
             Cancel
           </button>
           <button type="submit" class="primary-btn px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer">
-            Save Changes
+            Save &amp; Fetch Quote
           </button>
         </div>
       </form>
@@ -403,8 +430,8 @@
 
   <script>
     (() => {
-      const STORAGE_KEY = 'three_stock_tracker_v7';
-      const PREV_STORAGE_KEY = 'three_stock_tracker_v6';
+      const STORAGE_KEY = 'three_stock_tracker_v8';
+      const PREV_STORAGE_KEYS = ['three_stock_tracker_v7', 'three_stock_tracker_v6', 'three_stock_tracker_v5'];
       const CHART_VAR_NAMES = ['--chart-1', '--chart-2', '--chart-3'];
       const STEP_OPTIONS = [1, 10, 50, 100, 500, 1000];
       const SESSION_LABELS = {
@@ -414,103 +441,29 @@
       };
 
       const PRESET_STOCKS = [
-        { ticker: 'DVLT', name: 'Datavault AI Inc.', sector: 'Data / AI', prevClose: 0.0240, prePrice: 0.0235, marketPrice: 0.0246, postPrice: 0.0249, volatility: 0.018 },
-        { ticker: 'ANT', name: 'Anthropic, PBC', sector: 'AI', prevClose: 118.40, prePrice: 119.35, marketPrice: 120.20, postPrice: 121.05, volatility: 0.0085 },
-        { ticker: 'GOOG', name: 'Alphabet Inc. (Class C)', sector: 'Technology', prevClose: 278.59, prePrice: 277.40, marketPrice: 276.80, postPrice: 278.15, volatility: 0.0050 },
-        { ticker: 'GOOGL', name: 'Alphabet Inc. (Class A)', sector: 'Technology', prevClose: 282.54, prePrice: 281.40, marketPrice: 280.90, postPrice: 282.10, volatility: 0.0050 },
-        { ticker: 'AAPL', name: 'Apple Inc.', sector: 'Technology', prevClose: 232.90, prePrice: 233.65, marketPrice: 234.80, postPrice: 235.15, volatility: 0.0045 },
-        { ticker: 'MSFT', name: 'Microsoft Corp.', sector: 'Technology', prevClose: 426.10, prePrice: 427.40, marketPrice: 428.50, postPrice: 429.20, volatility: 0.0042 },
-        { ticker: 'NVDA', name: 'NVIDIA Corp.', sector: 'Semiconductors', prevClose: 139.40, prePrice: 140.15, marketPrice: 138.25, postPrice: 138.95, volatility: 0.0075 },
-        { ticker: 'AMZN', name: 'Amazon.com Inc.', sector: 'Consumer', prevClose: 213.10, prePrice: 213.90, marketPrice: 214.60, postPrice: 215.25, volatility: 0.0055 },
-        { ticker: 'TSLA', name: 'Tesla Inc.', sector: 'Automotive', prevClose: 342.00, prePrice: 344.80, marketPrice: 346.20, postPrice: 348.50, volatility: 0.0095 }
+        { ticker: 'DVLT', name: 'Datavault AI Inc.', sector: 'OTC · Data / AI', prevClose: 0.0188, prePrice: 0.0188, marketPrice: 0.0188, postPrice: 0.0188 },
+        { ticker: 'ANT', name: 'Anthropic, PBC', sector: 'NASDAQ · AI', prevClose: 137.49, prePrice: 139.44, marketPrice: 155.07, postPrice: 155.07 },
+        { ticker: 'GOOG', name: 'Alphabet Inc. (Class C)', sector: 'NASDAQ · Tech', prevClose: 276.49, prePrice: 274.74, marketPrice: 278.96, postPrice: 279.08 },
+        { ticker: 'GOOGL', name: 'Alphabet Inc. (Class A)', sector: 'NASDAQ · Tech', prevClose: 279.92, prePrice: 279.92, marketPrice: 279.92, postPrice: 279.92 },
+        { ticker: 'AAPL', name: 'Apple Inc.', sector: 'NASDAQ · Tech', prevClose: 234.00, prePrice: 234.00, marketPrice: 234.00, postPrice: 234.00 },
+        { ticker: 'MSFT', name: 'Microsoft Corp.', sector: 'NASDAQ · Tech', prevClose: 428.00, prePrice: 428.00, marketPrice: 428.00, postPrice: 428.00 },
+        { ticker: 'NVDA', name: 'NVIDIA Corp.', sector: 'NASDAQ · Semi', prevClose: 138.00, prePrice: 138.00, marketPrice: 138.00, postPrice: 138.00 },
+        { ticker: 'AMZN', name: 'Amazon.com Inc.', sector: 'NASDAQ · Tech', prevClose: 215.00, prePrice: 215.00, marketPrice: 215.00, postPrice: 215.00 },
+        { ticker: 'TSLA', name: 'Tesla Inc.', sector: 'NASDAQ · Auto', prevClose: 345.00, prePrice: 345.00, marketPrice: 345.00, postPrice: 345.00 }
       ];
-
-      function createAppIconPng(size) {
-        const c = document.createElement('canvas');
-        c.width = size;
-        c.height = size;
-        const ctx = c.getContext('2d');
-        const radius = Math.round(size * 0.22);
-
-        const grad = ctx.createLinearGradient(0, 0, size, size);
-        grad.addColorStop(0, '#22c55e');
-        grad.addColorStop(1, '#16a34a');
-
-        ctx.beginPath();
-        ctx.moveTo(radius, 0);
-        ctx.lineTo(size - radius, 0);
-        ctx.quadraticCurveTo(size, 0, size, radius);
-        ctx.lineTo(size, size - radius);
-        ctx.quadraticCurveTo(size, size, size - radius, size);
-        ctx.lineTo(radius, size);
-        ctx.quadraticCurveTo(0, size, 0, size - radius);
-        ctx.lineTo(0, radius);
-        ctx.quadraticCurveTo(0, 0, radius, 0);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        ctx.fillStyle = '#000000';
-        ctx.font = `800 ${Math.round(size * 0.66)}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('$', size / 2, size / 2 + size * 0.035);
-        return c.toDataURL('image/png');
-      }
-
-      function registerHomeScreenMeta() {
-        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-        if (document.querySelector('link[rel="manifest"]')) return;
-        try {
-          const icon180 = createAppIconPng(180);
-          const icon192 = createAppIconPng(192);
-          const icon512 = createAppIconPng(512);
-
-          const androidLink = document.createElement('link');
-          androidLink.rel = 'icon';
-          androidLink.type = 'image/png';
-          androidLink.sizes = '192x192';
-          androidLink.href = icon192;
-          document.head.appendChild(androidLink);
-
-          const appleLink = document.createElement('link');
-          appleLink.rel = 'apple-touch-icon';
-          appleLink.sizes = '180x180';
-          appleLink.href = icon180;
-          document.head.appendChild(appleLink);
-
-          const manifestObj = {
-            name: 'Three-Stock Tracker',
-            short_name: 'Stocks $',
-            start_url: '.',
-            display: 'standalone',
-            background_color: '#111827',
-            theme_color: '#22c55e',
-            icons: [
-              { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-              { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-            ]
-          };
-          const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-          const manifestLink = document.createElement('link');
-          manifestLink.rel = 'manifest';
-          manifestLink.href = URL.createObjectURL(manifestBlob);
-          document.head.appendChild(manifestLink);
-        } catch {
-          // Ignore in restricted environments
-        }
-      }
 
       function detectEasternSession() {
         try {
+          const now = new Date();
           const parts = new Intl.DateTimeFormat('en-US', {
             timeZone: 'America/New_York',
+            weekday: 'short',
             hour: '2-digit',
             minute: '2-digit',
             hour12: false
-          }).formatToParts(new Date());
+          }).formatToParts(now);
+          const day = parts.find((p) => p.type === 'weekday')?.value || 'Mon';
+          if (day === 'Sat' || day === 'Sun') return 'post';
           const h = Number(parts.find((p) => p.type === 'hour')?.value || 12);
           const m = Number(parts.find((p) => p.type === 'minute')?.value || 0);
           const mins = h * 60 + m;
@@ -518,7 +471,7 @@
           if (mins >= 570 && mins < 960) return 'market';
           return 'post';
         } catch {
-          return 'post';
+          return 'market';
         }
       }
 
@@ -530,15 +483,9 @@
         return isSubDollar(price) ? 4 : 2;
       }
 
-      function roundPrice(val, refPrice) {
+      function formatPrice(val, refPrice) {
         const ref = typeof refPrice === 'number' ? refPrice : val;
         const dec = decimalsForPrice(ref);
-        const floor = dec === 4 ? 0.0001 : 0.01;
-        return Math.max(floor, Number(val.toFixed(dec)));
-      }
-
-      function formatPrice(val, refPrice) {
-        const dec = decimalsForPrice(typeof refPrice === 'number' ? refPrice : val);
         const abs = Math.abs(val);
         const str = abs.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
         return (val < 0 ? '-$' : '$') + str;
@@ -571,6 +518,11 @@
         return val.toLocaleString('en-US', { maximumFractionDigits: 4 });
       }
 
+      function formatTimeShort(tsMs) {
+        if (!tsMs) return 'Not synced yet';
+        return new Date(tsMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      }
+
       function getStockAccounts(stock) {
         if (Array.isArray(stock.accounts) && stock.accounts.length > 0) {
           return stock.accounts;
@@ -586,49 +538,6 @@
         return getStockAccounts(stock).reduce((sum, a) => sum + (a.shares || 0), 0);
       }
 
-      function hashString(str) {
-        let h = 2166136261;
-        for (let i = 0; i < str.length; i++) {
-          h ^= str.charCodeAt(i);
-          h = Math.imul(h, 16777619);
-        }
-        return h >>> 0;
-      }
-
-      function mulberry32(seed) {
-        let a = seed >>> 0;
-        return function () {
-          a |= 0;
-          a = (a + 0x6D2B79F5) | 0;
-          let t = Math.imul(a ^ (a >>> 15), 1 | a);
-          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-      }
-
-      function buildSegment(startVal, endVal, len, seedStr, vol, refPrice) {
-        const rand = mulberry32(hashString(seedStr));
-        const arr = new Array(len);
-        arr[0] = roundPrice(startVal, refPrice);
-        arr[len - 1] = roundPrice(endVal, refPrice);
-        for (let i = 1; i < len - 1; i++) {
-          const t = i / (len - 1);
-          const linear = startVal + (endVal - startVal) * t;
-          const wobble = Math.sin(t * Math.PI) * (rand() - 0.5) * 2 * vol * refPrice * 2.2;
-          arr[i] = roundPrice(linear + wobble, refPrice);
-        }
-        return arr;
-      }
-
-      function build1DSessionHistory(stock) {
-        const ref = stock.marketPrice || stock.prevClose;
-        const vol = stock.volatility || 0.006;
-        const preSeg = buildSegment(stock.prevClose, stock.prePrice, 12, stock.ticker + '_pre', vol * 0.85, ref);
-        const mktSeg = buildSegment(stock.prePrice, stock.marketPrice, 24, stock.ticker + '_mkt', vol * 1.15, ref);
-        const postSeg = buildSegment(stock.marketPrice, stock.postPrice, 12, stock.ticker + '_post', vol * 0.75, ref);
-        return [...preSeg, ...mktSeg, ...postSeg];
-      }
-
       function getActivePrice(stock, session = state.session) {
         if (session === 'pre') return stock.prePrice;
         if (session === 'market') return stock.marketPrice;
@@ -636,18 +545,20 @@
       }
 
       function getSessionMetrics(stock) {
-        const preDiff = stock.prePrice - stock.prevClose;
-        const prePct = stock.prevClose ? (preDiff / stock.prevClose) * 100 : 0;
+        const prev = stock.prevClose || stock.marketPrice || 1;
+        const preDiff = stock.prePrice - prev;
+        const prePct = prev ? (preDiff / prev) * 100 : 0;
 
-        const mktDiff = stock.marketPrice - stock.prevClose;
-        const mktPct = stock.prevClose ? (mktDiff / stock.prevClose) * 100 : 0;
+        const mktDiff = stock.marketPrice - prev;
+        const mktPct = prev ? (mktDiff / prev) * 100 : 0;
 
-        const postDiff = stock.postPrice - stock.marketPrice;
-        const postPct = stock.marketPrice ? (postDiff / stock.marketPrice) * 100 : 0;
+        const mktBase = stock.marketPrice || prev;
+        const postDiff = stock.postPrice - mktBase;
+        const postPct = mktBase ? (postDiff / mktBase) * 100 : 0;
 
         const activePrice = getActivePrice(stock);
-        const dayTotalDiff = activePrice - stock.prevClose;
-        const dayTotalPct = stock.prevClose ? (dayTotalDiff / stock.prevClose) * 100 : 0;
+        const dayTotalDiff = activePrice - prev;
+        const dayTotalPct = prev ? (dayTotalDiff / prev) * 100 : 0;
 
         return {
           activePrice,
@@ -660,105 +571,129 @@
       }
 
       function createDefaultState() {
-        const defaults = [
-          {
-            ticker: 'DVLT',
-            name: 'Datavault AI Inc.',
-            sector: 'Data / AI',
-            prevClose: 0.0240,
-            prePrice: 0.0235,
-            marketPrice: 0.0246,
-            postPrice: 0.0249,
-            volatility: 0.018,
-            shareStep: 100,
-            accounts: [
-              { name: 'Primary', shares: 1000 }
-            ]
-          },
-          {
-            ticker: 'ANT',
-            name: 'Anthropic, PBC',
-            sector: 'AI',
-            prevClose: 118.40,
-            prePrice: 119.35,
-            marketPrice: 120.20,
-            postPrice: 121.05,
-            volatility: 0.0085,
-            shareStep: 10,
-            accounts: [
-              { name: 'Primary', shares: 100 }
-            ]
-          },
-          {
-            ticker: 'GOOG',
-            name: 'Alphabet Inc. (Class C)',
-            sector: 'Technology',
-            prevClose: 278.59,
-            prePrice: 277.40,
-            marketPrice: 276.80,
-            postPrice: 278.15,
-            volatility: 0.0050,
-            shareStep: 10,
-            accounts: [
-              { name: 'Lantz', shares: 35 },
-              { name: 'Ariel', shares: 113.727 }
-            ]
-          }
-        ];
-
-        const stocks = defaults.map((s) => ({
-          ...s,
-          history1D: build1DSessionHistory(s)
-        }));
-
         return {
-          stocks,
+          stocks: [
+            {
+              ticker: 'DVLT',
+              name: 'Datavault AI Inc.',
+              sector: 'OTC · Data / AI',
+              prevClose: 0.0188,
+              prePrice: 0.0188,
+              marketPrice: 0.0188,
+              postPrice: 0.0188,
+              shareStep: 100,
+              accounts: [{ name: 'Primary', shares: 1000 }],
+              sparkPre: [],
+              sparkMarket: [],
+              sparkPost: [],
+              lastLiveTs: null,
+              liveSource: null
+            },
+            {
+              ticker: 'ANT',
+              name: 'Anthropic, PBC',
+              sector: 'NASDAQ · AI',
+              prevClose: 137.49,
+              prePrice: 139.44,
+              marketPrice: 155.07,
+              postPrice: 155.07,
+              shareStep: 10,
+              accounts: [{ name: 'Primary', shares: 100 }],
+              sparkPre: [],
+              sparkMarket: [],
+              sparkPost: [],
+              lastLiveTs: null,
+              liveSource: null
+            },
+            {
+              ticker: 'GOOG',
+              name: 'Alphabet Inc. (Class C)',
+              sector: 'NASDAQ · Tech',
+              prevClose: 276.49,
+              prePrice: 274.74,
+              marketPrice: 278.96,
+              postPrice: 279.08,
+              shareStep: 10,
+              accounts: [
+                { name: 'Lantz', shares: 35 },
+                { name: 'Ariel', shares: 113.727 }
+              ],
+              sparkPre: [],
+              sparkMarket: [],
+              sparkPost: [],
+              lastLiveTs: null,
+              liveSource: null
+            }
+          ],
           session: detectEasternSession(),
-          live: true
+          sessionPinned: false,
+          live: true,
+          pollSeconds: 15,
+          finnhubKey: '',
+          customProxy: ''
         };
       }
 
       function loadState() {
         try {
           let raw = localStorage.getItem(STORAGE_KEY);
-          let migratedFromPrev = false;
+          let migrated = false;
           if (!raw) {
-            raw = localStorage.getItem(PREV_STORAGE_KEY);
-            migratedFromPrev = Boolean(raw);
+            for (const oldKey of PREV_STORAGE_KEYS) {
+              const candidate = localStorage.getItem(oldKey);
+              if (candidate) {
+                raw = candidate;
+                migrated = true;
+                break;
+              }
+            }
           }
           if (!raw) return createDefaultState();
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.stocks) || parsed.stocks.length !== 3) {
             return createDefaultState();
           }
-          if (!SESSION_LABELS[parsed.session]) parsed.session = detectEasternSession();
-          parsed.stocks.forEach((s) => {
-            if (typeof s.prevClose !== 'number') s.prevClose = s.marketPrice || 1;
-            if (typeof s.prePrice !== 'number') s.prePrice = s.prevClose;
-            if (typeof s.marketPrice !== 'number') s.marketPrice = s.prevClose;
-            if (typeof s.postPrice !== 'number') s.postPrice = s.marketPrice;
-            if (!Array.isArray(s.accounts) || s.accounts.length === 0) {
-              s.accounts = [{ name: 'Primary', shares: s.shares || 0 }];
-            }
-            if (migratedFromPrev && s.ticker === 'GOOG' && s.accounts.length >= 2) {
-              if (s.accounts[0].name === 'Account 1') s.accounts[0].name = 'Lantz';
-              if (s.accounts[1].name === 'Account 2') s.accounts[1].name = 'Ariel';
-              s.accounts[0].shares = 35;
-              s.accounts[1].shares = 113.727;
-            }
-            if (!Array.isArray(s.history1D) || s.history1D.length !== 48) {
-              s.history1D = (s.histories && Array.isArray(s.histories['1D']) && s.histories['1D'].length === 48)
-                ? s.histories['1D']
-                : build1DSessionHistory(s);
-            }
-            if (typeof s.shareStep !== 'number' || s.shareStep <= 0) {
-              s.shareStep = getTotalShares(s) >= 100 ? 100 : 10;
-            }
+
+          const defaults = createDefaultState();
+          const mergedStocks = parsed.stocks.map((s, i) => {
+            const def = defaults.stocks[i];
+            const accounts = Array.isArray(s.accounts) && s.accounts.length > 0
+              ? s.accounts.map((a) => ({ name: a.name || 'Account', shares: Number(a.shares) || 0 }))
+              : def.accounts;
+
+            // If migrating from an old simulated version, refresh seed quotes to real baseline until live fetch returns
+            const useFreshSeed = migrated && !s.lastLiveTs && s.ticker === def.ticker;
+            return {
+              ticker: (s.ticker || def.ticker).toUpperCase(),
+              name: s.name || def.name,
+              sector: s.sector || def.sector,
+              prevClose: useFreshSeed ? def.prevClose : (Number(s.prevClose) || def.prevClose),
+              prePrice: useFreshSeed ? def.prePrice : (Number(s.prePrice) || def.prePrice),
+              marketPrice: useFreshSeed ? def.marketPrice : (Number(s.marketPrice) || def.marketPrice),
+              postPrice: useFreshSeed ? def.postPrice : (Number(s.postPrice) || def.postPrice),
+              shareStep: Number(s.shareStep) > 0 ? Number(s.shareStep) : def.shareStep,
+              accounts,
+              sparkPre: Array.isArray(s.sparkPre) ? s.sparkPre : [],
+              sparkMarket: Array.isArray(s.sparkMarket) ? s.sparkMarket : [],
+              sparkPost: Array.isArray(s.sparkPost) ? s.sparkPost : [],
+              lastLiveTs: s.lastLiveTs || null,
+              liveSource: s.liveSource || null
+            };
           });
-          if (migratedFromPrev) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+
+          const nextState = {
+            stocks: mergedStocks,
+            session: SESSION_LABELS[parsed.session] ? parsed.session : detectEasternSession(),
+            sessionPinned: Boolean(parsed.sessionPinned),
+            live: parsed.live !== false,
+            pollSeconds: [10, 15, 30, 60].includes(Number(parsed.pollSeconds)) ? Number(parsed.pollSeconds) : 15,
+            finnhubKey: typeof parsed.finnhubKey === 'string' ? parsed.finnhubKey.trim() : '',
+            customProxy: typeof parsed.customProxy === 'string' ? parsed.customProxy.trim() : ''
+          };
+          if (migrated) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
           }
-          return parsed;
+          return nextState;
         } catch {
           return createDefaultState();
         }
@@ -773,6 +708,13 @@
       }
 
       function buildSparklineSvg(points, isUp) {
+        if (!Array.isArray(points) || points.length < 2) {
+          return `
+            <svg viewBox="0 0 104 34" class="w-24 h-8 shrink-0 overflow-visible" aria-hidden="true">
+              <line x1="3" y1="17" x2="101" y2="17" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="3 3" />
+            </svg>
+          `;
+        }
         const w = 104;
         const h = 34;
         const pad = 3;
@@ -794,32 +736,66 @@
         `;
       }
 
-      function getVisible1DSlice(arr) {
-        if (state.session === 'pre') return arr.slice(0, 12);
-        if (state.session === 'market') return arr.slice(0, 36);
-        return arr;
+      function getSparklineForSession(stock) {
+        const pre = stock.sparkPre || [];
+        const mkt = stock.sparkMarket || [];
+        const post = stock.sparkPost || [];
+        let pts;
+        if (state.session === 'pre') {
+          pts = pre.length >= 2 ? pre : [stock.prevClose, stock.prePrice];
+        } else if (state.session === 'market') {
+          pts = mkt.length >= 2 ? mkt : [...pre, ...mkt];
+        } else {
+          pts = [...pre, ...mkt, ...post];
+        }
+        if (pts.length > 60) {
+          const step = Math.ceil(pts.length / 60);
+          const sampled = [];
+          for (let i = 0; i < pts.length; i += step) sampled.push(pts[i]);
+          if (sampled[sampled.length - 1] !== pts[pts.length - 1]) {
+            sampled.push(pts[pts.length - 1]);
+          }
+          return sampled;
+        }
+        return pts;
       }
 
       let state = loadState();
-      let tickTimer = null;
+      let pollTimer = null;
+      let isFetching = false;
+      let lastSyncTs = null;
+      let lastErrorMsg = '';
+      let activeSourceLabel = 'Yahoo Finance Live';
+      let preferredProxyIdx = -1;
+      let finnhubWs = null;
       let lastFlashDirs = [null, null, null];
 
       // DOM refs
       const cardsGrid = document.getElementById('cardsGrid');
       const sessionGroup = document.getElementById('sessionGroup');
-      const toggleLiveBtn = document.getElementById('toggleLiveBtn');
-      const stepTickBtn = document.getElementById('stepTickBtn');
-      const resetBtn = document.getElementById('resetBtn');
+      const feedStatusBtn = document.getElementById('feedStatusBtn');
       const feedDot = document.getElementById('feedDot');
       const feedStatusText = document.getElementById('feedStatusText');
+      const refreshNowBtn = document.getElementById('refreshNowBtn');
+      const toggleLiveBtn = document.getElementById('toggleLiveBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      // Feed modal refs
+      const feedModal = document.getElementById('feedModal');
+      const closeFeedModalBtn = document.getElementById('closeFeedModalBtn');
+      const cancelFeedModalBtn = document.getElementById('cancelFeedModalBtn');
+      const feedSettingsForm = document.getElementById('feedSettingsForm');
+      const feedSourceDetail = document.getElementById('feedSourceDetail');
+      const feedLastSyncDetail = document.getElementById('feedLastSyncDetail');
+      const feedErrorDetail = document.getElementById('feedErrorDetail');
+      const pollIntervalSelect = document.getElementById('pollIntervalSelect');
+      const finnhubKeyInput = document.getElementById('finnhubKeyInput');
+      const customProxyInput = document.getElementById('customProxyInput');
 
       // Home modal refs
-      const openHomeBtn = document.getElementById('openHomeBtn');
       const openHomeBtnIcon = document.getElementById('openHomeBtnIcon');
       const homeModal = document.getElementById('homeModal');
       const closeHomeModalBtn = document.getElementById('closeHomeModalBtn');
-      const downloadIconBtn = document.getElementById('downloadIconBtn');
-      const downloadAppBtn = document.getElementById('downloadAppBtn');
 
       // Edit modal refs
       const editModal = document.getElementById('editModal');
@@ -830,10 +806,6 @@
       const editTicker = document.getElementById('editTicker');
       const editSector = document.getElementById('editSector');
       const editName = document.getElementById('editName');
-      const editPrevClose = document.getElementById('editPrevClose');
-      const editPrePrice = document.getElementById('editPrePrice');
-      const editMarketPrice = document.getElementById('editMarketPrice');
-      const editPostPrice = document.getElementById('editPostPrice');
       const editTwoAccountsToggle = document.getElementById('editTwoAccountsToggle');
       const singleAccountFields = document.getElementById('singleAccountFields');
       const dualAccountFields = document.getElementById('dualAccountFields');
@@ -852,6 +824,338 @@
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      // ------------------------------------------------------------------
+      // REAL-TIME MARKET DATA ENGINE (Yahoo Finance Chart API + Finnhub WS)
+      // ------------------------------------------------------------------
+      function getProxyList() {
+        const list = [];
+        if (state.customProxy) {
+          list.push({
+            name: 'Custom Proxy',
+            build: (u) => state.customProxy + encodeURIComponent(u),
+            unwrap: (json) => json
+          });
+        }
+        list.push(
+          {
+            name: 'Yahoo Live',
+            build: (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+            unwrap: (json) => json
+          },
+          {
+            name: 'Yahoo Live',
+            build: (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+            unwrap: (json) => json
+          },
+          {
+            name: 'Yahoo Live',
+            build: (u) => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u),
+            unwrap: (json) => (json && typeof json.contents === 'string' ? JSON.parse(json.contents) : json)
+          },
+          {
+            name: 'Yahoo Live',
+            build: (u) => 'https://cors.lol/?url=' + encodeURIComponent(u),
+            unwrap: (json) => json
+          }
+        );
+        return list;
+      }
+
+      async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: ctrl.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return await res.json();
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      function parseYahooChart(data) {
+        const result = data && data.chart && data.chart.result && data.chart.result[0];
+        if (!result || !result.meta) return null;
+
+        const meta = result.meta;
+        const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+        const closes = (result.indicators && result.indicators.quote && result.indicators.quote[0] && result.indicators.quote[0].close) || [];
+        const periods = meta.currentTradingPeriod || {};
+        const prePeriod = periods.pre || {};
+        const regPeriod = periods.regular || {};
+        const postPeriod = periods.post || {};
+
+        const preBars = [];
+        const regBars = [];
+        const postBars = [];
+
+        for (let i = 0; i < timestamps.length; i++) {
+          const ts = timestamps[i];
+          const val = closes[i];
+          if (typeof val !== 'number' || !isFinite(val) || val <= 0) continue;
+
+          if (prePeriod.start && prePeriod.end && ts >= prePeriod.start && ts < prePeriod.end) {
+            preBars.push(val);
+          } else if (regPeriod.start && regPeriod.end && ts >= regPeriod.start && ts < regPeriod.end) {
+            regBars.push(val);
+          } else if (postPeriod.start && postPeriod.end && ts >= postPeriod.start && ts <= postPeriod.end) {
+            postBars.push(val);
+          } else {
+            regBars.push(val);
+          }
+        }
+
+        const prevClose = Number(meta.chartPreviousClose ?? meta.previousClose ?? regBars[0] ?? meta.regularMarketPrice);
+        const marketPrice = Number(meta.regularMarketPrice ?? (regBars.length ? regBars[regBars.length - 1] : prevClose));
+        const prePrice = (typeof meta.preMarketPrice === 'number' && meta.preMarketPrice > 0)
+          ? meta.preMarketPrice
+          : (preBars.length ? preBars[preBars.length - 1] : prevClose);
+        const postPrice = (typeof meta.postMarketPrice === 'number' && meta.postMarketPrice > 0)
+          ? meta.postMarketPrice
+          : (postBars.length ? postBars[postBars.length - 1] : marketPrice);
+
+        if (!isFinite(marketPrice) || marketPrice <= 0) return null;
+
+        // Detect active trading session directly from exchange trading periods
+        const nowSec = Math.floor(Date.now() / 1000);
+        let detectedSession = null;
+        if (prePeriod.start && prePeriod.end && nowSec >= prePeriod.start && nowSec < prePeriod.end) {
+          detectedSession = 'pre';
+        } else if (regPeriod.start && regPeriod.end && nowSec >= regPeriod.start && nowSec < regPeriod.end) {
+          detectedSession = 'market';
+        } else if (postPeriod.start && postPeriod.end && nowSec >= postPeriod.start && nowSec <= postPeriod.end) {
+          detectedSession = 'post';
+        } else if (postBars.length > 0 || (typeof meta.postMarketPrice === 'number' && meta.postMarketPrice > 0)) {
+          detectedSession = 'post';
+        } else {
+          detectedSession = 'market';
+        }
+
+        return {
+          name: meta.shortName || meta.longName || null,
+          exchange: meta.exchangeName || null,
+          prevClose: isFinite(prevClose) && prevClose > 0 ? prevClose : marketPrice,
+          prePrice: isFinite(prePrice) && prePrice > 0 ? prePrice : prevClose,
+          marketPrice,
+          postPrice: isFinite(postPrice) && postPrice > 0 ? postPrice : marketPrice,
+          sparkPre: preBars,
+          sparkMarket: regBars,
+          sparkPost: postBars,
+          detectedSession,
+          marketTimeMs: meta.regularMarketTime ? meta.regularMarketTime * 1000 : Date.now()
+        };
+      }
+
+      async function tryProxyFetch(proxy, pIdx, host, ticker, tsBust) {
+        const target = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=2m&range=1d&includePrePost=true&_t=${tsBust}`;
+        const raw = await fetchJsonWithTimeout(proxy.build(target), 5500);
+        const unwrapped = proxy.unwrap(raw);
+        const parsed = parseYahooChart(unwrapped);
+        if (!parsed) throw new Error('Empty quote payload');
+        preferredProxyIdx = pIdx;
+        return { ...parsed, source: proxy.name };
+      }
+
+      async function fetchYahooQuote(ticker) {
+        const proxies = getProxyList();
+        const tsBust = Date.now();
+
+        // Fast path: try last known working proxy first
+        if (preferredProxyIdx >= 0 && preferredProxyIdx < proxies.length) {
+          try {
+            return await tryProxyFetch(proxies[preferredProxyIdx], preferredProxyIdx, 'query1.finance.yahoo.com', ticker, tsBust);
+          } catch {
+            // Fall through to parallel race
+          }
+        }
+
+        // Parallel race across all proxies on query1 for lowest latency
+        try {
+          return await Promise.any(
+            proxies.map((proxy, pIdx) => tryProxyFetch(proxy, pIdx, 'query1.finance.yahoo.com', ticker, tsBust))
+          );
+        } catch {
+          // Final fallback race on query2
+          return await Promise.any(
+            proxies.map((proxy, pIdx) => tryProxyFetch(proxy, pIdx, 'query2.finance.yahoo.com', ticker, tsBust))
+          );
+        }
+      }
+
+      async function fetchFinnhubRestQuote(ticker) {
+        if (!state.finnhubKey) return null;
+        try {
+          const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${encodeURIComponent(state.finnhubKey)}`;
+          const data = await fetchJsonWithTimeout(url, 5500);
+          if (!data || typeof data.c !== 'number' || data.c <= 0) return null;
+          return {
+            current: data.c,
+            prevClose: typeof data.pc === 'number' && data.pc > 0 ? data.pc : data.c
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      async function fetchAllLiveQuotes(manual = false) {
+        if (isFetching) return;
+        isFetching = true;
+        refreshNowBtn.disabled = true;
+        refreshNowBtn.textContent = 'Syncing…';
+        renderFeedControls();
+
+        lastFlashDirs = [null, null, null];
+        let successCount = 0;
+        let detectedExchangeSession = null;
+        const errors = [];
+
+        await Promise.all(state.stocks.map(async (s, idx) => {
+          const oldActive = getActivePrice(s);
+          try {
+            const [yQuote, fQuote] = await Promise.all([
+              fetchYahooQuote(s.ticker).catch((e) => {
+                errors.push(`${s.ticker}: ${e.message || 'fetch failed'}`);
+                return null;
+              }),
+              fetchFinnhubRestQuote(s.ticker)
+            ]);
+
+            if (yQuote) {
+              s.prevClose = yQuote.prevClose;
+              s.prePrice = yQuote.prePrice;
+              s.marketPrice = yQuote.marketPrice;
+              s.postPrice = yQuote.postPrice;
+              s.sparkPre = yQuote.sparkPre;
+              s.sparkMarket = yQuote.sparkMarket;
+              s.sparkPost = yQuote.sparkPost;
+              if (yQuote.name && (!s.name || s.name === s.ticker)) s.name = yQuote.name;
+              s.lastLiveTs = Date.now();
+              s.liveSource = yQuote.source;
+              activeSourceLabel = state.finnhubKey ? 'Yahoo + Finnhub Live' : yQuote.source;
+              if (!detectedExchangeSession && yQuote.detectedSession && s.ticker !== 'DVLT') {
+                detectedExchangeSession = yQuote.detectedSession;
+              }
+              successCount++;
+            }
+
+            // If Finnhub REST also returned a fresh real-time quote, apply it to the active session
+            if (fQuote) {
+              if (!yQuote) {
+                s.prevClose = fQuote.prevClose;
+                s.marketPrice = fQuote.current;
+                s.postPrice = fQuote.current;
+                if (!s.prePrice) s.prePrice = fQuote.prevClose;
+                s.lastLiveTs = Date.now();
+                s.liveSource = 'Finnhub Live';
+                activeSourceLabel = 'Finnhub Live';
+                successCount++;
+              } else {
+                const liveSess = detectedExchangeSession || state.session;
+                if (liveSess === 'market') s.marketPrice = fQuote.current;
+                else if (liveSess === 'post') s.postPrice = fQuote.current;
+                else if (liveSess === 'pre') s.prePrice = fQuote.current;
+              }
+            }
+
+            const newActive = getActivePrice(s);
+            if (oldActive > 0 && newActive !== oldActive) {
+              lastFlashDirs[idx] = newActive > oldActive ? 'up' : 'down';
+            }
+          } catch (err) {
+            errors.push(`${s.ticker}: ${err.message || 'error'}`);
+          }
+        }));
+
+        if (detectedExchangeSession && !state.sessionPinned) {
+          state.session = detectedExchangeSession;
+        }
+
+        if (successCount > 0) {
+          lastSyncTs = Date.now();
+          lastErrorMsg = successCount < state.stocks.length ? `Partial sync (${successCount}/3). ${errors[0] || ''}` : '';
+          saveState();
+        } else {
+          lastErrorMsg = errors[0] || 'Could not reach market data feed. Check connection or add a free Finnhub key in Feed Settings.';
+        }
+
+        isFetching = false;
+        refreshNowBtn.disabled = false;
+        refreshNowBtn.textContent = 'Refresh';
+        renderFeedControls();
+        updateAllCardsUI(successCount > 0);
+        updateFeedModalDetails();
+      }
+
+      // Optional Finnhub WebSocket for sub-second streaming when API key is configured
+      function connectFinnhubWebSocket() {
+        if (finnhubWs) {
+          try { finnhubWs.close(); } catch {}
+          finnhubWs = null;
+        }
+        if (!state.finnhubKey || !state.live) return;
+
+        try {
+          const ws = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(state.finnhubKey)}`);
+          finnhubWs = ws;
+
+          ws.addEventListener('open', () => {
+            activeSourceLabel = 'Finnhub WebSocket + Yahoo';
+            state.stocks.forEach((s) => {
+              ws.send(JSON.stringify({ type: 'subscribe', symbol: s.ticker }));
+            });
+            renderFeedControls();
+          });
+
+          ws.addEventListener('message', (ev) => {
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.type !== 'trade' || !Array.isArray(msg.data) || !msg.data.length) return;
+              let changed = false;
+              lastFlashDirs = [null, null, null];
+
+              msg.data.forEach((trade) => {
+                const idx = state.stocks.findIndex((s) => s.ticker === trade.s);
+                if (idx === -1 || typeof trade.p !== 'number' || trade.p <= 0) return;
+                const s = state.stocks[idx];
+                const curSess = state.sessionPinned ? state.session : detectEasternSession();
+                const prevVal = getActivePrice(s, curSess);
+                if (trade.p === prevVal) return;
+
+                if (curSess === 'pre') {
+                  s.prePrice = trade.p;
+                  s.sparkPre.push(trade.p);
+                } else if (curSess === 'market') {
+                  s.marketPrice = trade.p;
+                  s.sparkMarket.push(trade.p);
+                } else {
+                  s.postPrice = trade.p;
+                  s.sparkPost.push(trade.p);
+                }
+                s.lastLiveTs = Date.now();
+                s.liveSource = 'Finnhub WS';
+                lastFlashDirs[idx] = trade.p > prevVal ? 'up' : 'down';
+                changed = true;
+              });
+
+              if (changed) {
+                lastSyncTs = Date.now();
+                lastErrorMsg = '';
+                renderFeedControls();
+                updateAllCardsUI(true);
+              }
+            } catch {
+              // Ignore malformed frames
+            }
+          });
+        } catch {
+          // WebSocket blocked or unavailable
+        }
       }
 
       function adjustAccountShares(stockIdx, accIdx, delta) {
@@ -877,47 +1181,43 @@
         updateAllCardsUI(false);
       }
 
-      function tickPrices() {
-        lastFlashDirs = [null, null, null];
-        state.stocks.forEach((s, idx) => {
-          const cur = getActivePrice(s);
-          const vol = (s.volatility || 0.005) * (state.session === 'market' ? 1.0 : 0.72);
-          const anchor = state.session === 'post' ? s.marketPrice : s.prevClose;
-          const drift = ((anchor - cur) / (anchor || 1)) * 0.025;
-          const deltaPct = (Math.random() - 0.5) * 2 * vol + drift;
-          const next = roundPrice(cur * (1 + deltaPct), cur);
-
-          if (next > cur) lastFlashDirs[idx] = 'up';
-          else if (next < cur) lastFlashDirs[idx] = 'down';
-
-          const arr1d = s.history1D;
-          if (state.session === 'pre') {
-            s.prePrice = next;
-            for (let i = 1; i < 11; i++) arr1d[i] = arr1d[i + 1];
-            arr1d[11] = next;
-          } else if (state.session === 'market') {
-            s.marketPrice = next;
-            for (let i = 12; i < 35; i++) arr1d[i] = arr1d[i + 1];
-            arr1d[35] = next;
-          } else {
-            s.postPrice = next;
-            for (let i = 36; i < 47; i++) arr1d[i] = arr1d[i + 1];
-            arr1d[47] = next;
-          }
-        });
-
-        saveState();
-        updateAllCardsUI(true);
-      }
-
       function renderFeedControls() {
         toggleLiveBtn.textContent = state.live ? 'Pause' : 'Resume';
-        feedStatusText.textContent = state.live ? `${SESSION_LABELS[state.session]} Live` : 'Paused';
-        feedDot.style.backgroundColor = state.live ? 'var(--success)' : 'var(--muted-foreground)';
+
+        if (isFetching) {
+          feedDot.style.backgroundColor = 'var(--warning)';
+          feedStatusText.textContent = 'Updating…';
+        } else if (!state.live) {
+          feedDot.style.backgroundColor = 'var(--muted-foreground)';
+          feedStatusText.textContent = lastSyncTs ? `Paused · ${formatTimeShort(lastSyncTs)}` : 'Paused';
+        } else if (lastSyncTs && !lastErrorMsg) {
+          feedDot.style.backgroundColor = 'var(--success)';
+          feedStatusText.textContent = `Live · ${formatTimeShort(lastSyncTs)}`;
+        } else if (lastSyncTs && lastErrorMsg) {
+          feedDot.style.backgroundColor = 'var(--warning)';
+          feedStatusText.textContent = `Partial · ${formatTimeShort(lastSyncTs)}`;
+        } else if (lastErrorMsg) {
+          feedDot.style.backgroundColor = 'var(--error)';
+          feedStatusText.textContent = 'Feed Offline';
+        } else {
+          feedDot.style.backgroundColor = 'var(--warning)';
+          feedStatusText.textContent = 'Connecting…';
+        }
 
         sessionGroup.querySelectorAll('[data-session]').forEach((btn) => {
           btn.setAttribute('aria-pressed', btn.getAttribute('data-session') === state.session ? 'true' : 'false');
         });
+      }
+
+      function updateFeedModalDetails() {
+        feedSourceDetail.textContent = activeSourceLabel;
+        feedLastSyncDetail.textContent = formatTimeShort(lastSyncTs);
+        if (lastErrorMsg) {
+          feedErrorDetail.textContent = lastErrorMsg;
+          feedErrorDetail.classList.remove('hidden');
+        } else {
+          feedErrorDetail.classList.add('hidden');
+        }
       }
 
       function initCards() {
@@ -1087,10 +1387,9 @@
           `;
         }).join('');
 
-        // 4th Space: Combined Total of All 3 Stocks
+        // 4th Space: Combined Total + Up/Down line only
         const totalCardHtml = `
           <article id="totalSummaryCard" class="stock-card rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
-            <!-- Header -->
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
@@ -1104,7 +1403,6 @@
               <span id="totalSessionBadge" class="text-xs font-medium px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] shrink-0"></span>
             </div>
 
-            <!-- Grand Total + Day Up/Down -->
             <div class="flex-1 flex flex-col justify-center py-4 tabular-nums">
               <div id="grandTotalValue" class="text-4xl sm:text-5xl font-semibold tracking-tight text-[var(--foreground)]"></div>
               <div class="flex flex-wrap items-center gap-2 mt-2.5">
@@ -1117,7 +1415,6 @@
 
         cardsGrid.innerHTML = stockCardsHtml + totalCardHtml;
 
-        // Bind events on the 3 stock cards
         state.stocks.forEach((s, idx) => {
           const card = document.getElementById(`stockCard-${idx}`);
 
@@ -1128,6 +1425,7 @@
           card.querySelectorAll('[data-pick-session]').forEach((btn) => {
             btn.addEventListener('click', () => {
               state.session = btn.getAttribute('data-pick-session');
+              state.sessionPinned = true;
               saveState();
               renderFeedControls();
               updateAllCardsUI(false);
@@ -1209,8 +1507,7 @@
           changeText.textContent = `${formatSignedPriceDelta(m.dayTotalDiff, m.activePrice)} (${formatSignedPct(m.dayTotalPct)})`;
           changeText.style.color = changeColor;
 
-          const sparkData = getVisible1DSlice(s.history1D);
-          document.getElementById(`cardSparkline-${idx}`).innerHTML = buildSparklineSvg(sparkData, isUp);
+          document.getElementById(`cardSparkline-${idx}`).innerHTML = buildSparklineSvg(getSparklineForSession(s), isUp);
 
           ['pre', 'market', 'post'].forEach((sess) => {
             const cell = document.getElementById(`sessCell-${sess}-${idx}`);
@@ -1269,7 +1566,7 @@
           });
         });
 
-        // Update 4th Card (Combined Total of all 3 stocks)
+        // Update 4th Card (Combined Total + Up/Down line)
         const grandDiff = grandTotal - grandPrevTotal;
         const grandPct = grandPrevTotal > 0 ? (grandDiff / grandPrevTotal) * 100 : 0;
         const grandUp = grandDiff >= 0;
@@ -1294,7 +1591,6 @@
 
       function openEditModal(idx) {
         const s = state.stocks[idx];
-        const dec = decimalsForPrice(s.marketPrice);
         const accounts = getStockAccounts(s);
         const dual = accounts.length > 1;
 
@@ -1303,10 +1599,6 @@
         editTicker.value = s.ticker;
         editSector.value = s.sector || '';
         editName.value = s.name;
-        editPrevClose.value = s.prevClose.toFixed(dec);
-        editPrePrice.value = s.prePrice.toFixed(dec);
-        editMarketPrice.value = s.marketPrice.toFixed(dec);
-        editPostPrice.value = s.postPrice.toFixed(dec);
 
         editTwoAccountsToggle.checked = dual;
         editShares.value = accounts[0].shares;
@@ -1338,14 +1630,9 @@
           btn.addEventListener('click', () => {
             const found = PRESET_STOCKS.find((p) => p.ticker === btn.getAttribute('data-preset'));
             if (!found) return;
-            const d = decimalsForPrice(found.marketPrice);
             editTicker.value = found.ticker;
             editName.value = found.name;
             editSector.value = found.sector;
-            editPrevClose.value = found.prevClose.toFixed(d);
-            editPrePrice.value = found.prePrice.toFixed(d);
-            editMarketPrice.value = found.marketPrice.toFixed(d);
-            editPostPrice.value = found.postPrice.toFixed(d);
           });
         });
 
@@ -1353,127 +1640,86 @@
         editTicker.focus();
       }
 
-      function closeEditModal() {
-        editModal.classList.add('hidden');
+      function closeEditModal() { editModal.classList.add('hidden'); }
+      function openHomeModal() { homeModal.classList.remove('hidden'); }
+      function closeHomeModal() { homeModal.classList.add('hidden'); }
+      function openFeedModal() {
+        pollIntervalSelect.value = String(state.pollSeconds);
+        finnhubKeyInput.value = state.finnhubKey || '';
+        customProxyInput.value = state.customProxy || '';
+        updateFeedModalDetails();
+        feedModal.classList.remove('hidden');
       }
-
-      function openHomeModal() {
-        homeModal.classList.remove('hidden');
-      }
-
-      function closeHomeModal() {
-        homeModal.classList.add('hidden');
-      }
+      function closeFeedModal() { feedModal.classList.add('hidden'); }
 
       // Event Listeners
       sessionGroup.querySelectorAll('[data-session]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.session = btn.getAttribute('data-session');
+          state.sessionPinned = true;
           saveState();
           renderFeedControls();
           updateAllCardsUI(false);
         });
       });
 
+      refreshNowBtn.addEventListener('click', () => {
+        fetchAllLiveQuotes(true);
+      });
+
       toggleLiveBtn.addEventListener('click', () => {
         state.live = !state.live;
         saveState();
         renderFeedControls();
-        syncTimer();
-      });
-
-      stepTickBtn.addEventListener('click', () => {
-        tickPrices();
+        syncPolling();
+        if (state.live) {
+          fetchAllLiveQuotes(true);
+          connectFinnhubWebSocket();
+        } else if (finnhubWs) {
+          try { finnhubWs.close(); } catch {}
+          finnhubWs = null;
+        }
       });
 
       resetBtn.addEventListener('click', () => {
+        const savedKey = state.finnhubKey;
+        const savedProxy = state.customProxy;
         state = createDefaultState();
+        state.finnhubKey = savedKey;
+        state.customProxy = savedProxy;
         saveState();
-        syncTimer();
         renderFeedControls();
         initCards();
         updateAllCardsUI(false);
+        syncPolling();
+        fetchAllLiveQuotes(true);
+        connectFinnhubWebSocket();
       });
 
-      openHomeBtn.addEventListener('click', openHomeModal);
+      feedStatusBtn.addEventListener('click', openFeedModal);
+      closeFeedModalBtn.addEventListener('click', closeFeedModal);
+      cancelFeedModalBtn.addEventListener('click', closeFeedModal);
+      feedModal.addEventListener('click', (e) => {
+        if (e.target === feedModal) closeFeedModal();
+      });
+
+      feedSettingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.pollSeconds = Number(pollIntervalSelect.value) || 15;
+        state.finnhubKey = finnhubKeyInput.value.trim();
+        state.customProxy = customProxyInput.value.trim();
+        preferredProxyIdx = 0;
+        saveState();
+        closeFeedModal();
+        syncPolling();
+        connectFinnhubWebSocket();
+        fetchAllLiveQuotes(true);
+      });
+
       openHomeBtnIcon.addEventListener('click', openHomeModal);
       closeHomeModalBtn.addEventListener('click', closeHomeModal);
       homeModal.addEventListener('click', (e) => {
         if (e.target === homeModal) closeHomeModal();
-      });
-
-      const copyHtmlBtn = document.getElementById('copyHtmlBtn');
-      const exportStatus = document.getElementById('exportStatus');
-      const copyFallbackWrap = document.getElementById('copyFallbackWrap');
-      const copyFallbackText = document.getElementById('copyFallbackText');
-
-      function showExportStatus(msg) {
-        exportStatus.textContent = msg;
-        exportStatus.classList.remove('hidden');
-      }
-
-      function buildStandaloneHtml() {
-        const clone = document.documentElement.cloneNode(true);
-        clone.querySelectorAll('#homeModal, #editModal, #exportStatus, #copyFallbackWrap').forEach((el) => el.classList.add('hidden'));
-        clone.querySelectorAll('link[rel="manifest"]').forEach((el) => el.remove());
-
-        const tokenNames = [
-          '--background', '--content', '--card', '--sidebar',
-          '--card-border', '--border', '--foreground', '--muted-foreground',
-          '--placeholder', '--primary', '--primary-foreground', '--secondary',
-          '--secondary-foreground', '--accent', '--link', '--success',
-          '--warning', '--error', '--chart-1', '--chart-2', '--chart-3'
-        ];
-        const cs = getComputedStyle(document.documentElement);
-        const declarations = tokenNames
-          .map((n) => {
-            const v = cs.getPropertyValue(n).trim();
-            return v ? `  ${n}: ${v};` : '';
-          })
-          .filter(Boolean)
-          .join('\n');
-
-        if (declarations) {
-          const styleEl = document.createElement('style');
-          styleEl.textContent = `html {\n${declarations}\n}`;
-          clone.querySelector('head')?.prepend(styleEl);
-        }
-        return '<!DOCTYPE html>\n' + clone.outerHTML;
-      }
-
-      copyHtmlBtn.addEventListener('click', async () => {
-        const docHtml = buildStandaloneHtml();
-        try {
-          await navigator.clipboard.writeText(docHtml);
-          copyFallbackWrap.classList.add('hidden');
-          showExportStatus('Copied full HTML to clipboard!');
-        } catch {
-          copyFallbackText.value = docHtml;
-          copyFallbackWrap.classList.remove('hidden');
-          copyFallbackText.focus();
-          copyFallbackText.select();
-          showExportStatus('Clipboard blocked in preview — use Select All & Copy below, or publish via GitHub Pages from chat.');
-        }
-      });
-
-      downloadIconBtn.addEventListener('click', () => {
-        const a = document.createElement('a');
-        a.href = createAppIconPng(512);
-        a.download = 'stock-tracker-icon.png';
-        a.click();
-        showExportStatus('Icon download requested. If your chat preview blocks downloads, connect GitHub in chat to publish a live link.');
-      });
-
-      downloadAppBtn.addEventListener('click', () => {
-        const docHtml = buildStandaloneHtml();
-        const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'three-stock-tracker.html';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showExportStatus('Download requested. If nothing downloaded, this preview pane blocks file downloads — tap Copy HTML or publish via GitHub Pages from chat.');
       });
 
       editTwoAccountsToggle.addEventListener('change', syncAccountFieldsVisibility);
@@ -1485,15 +1731,6 @@
         const ticker = editTicker.value.trim().toUpperCase() || oldStock.ticker;
         const name = editName.value.trim() || ticker;
         const sector = editSector.value.trim() || 'Equity';
-
-        const rawMkt = parseFloat(editMarketPrice.value);
-        const marketPrice = !isNaN(rawMkt) && rawMkt > 0 ? roundPrice(rawMkt, rawMkt) : oldStock.marketPrice;
-        const rawPrev = parseFloat(editPrevClose.value);
-        const prevClose = !isNaN(rawPrev) && rawPrev > 0 ? roundPrice(rawPrev, marketPrice) : marketPrice;
-        const rawPre = parseFloat(editPrePrice.value);
-        const prePrice = !isNaN(rawPre) && rawPre > 0 ? roundPrice(rawPre, marketPrice) : prevClose;
-        const rawPost = parseFloat(editPostPrice.value);
-        const postPrice = !isNaN(rawPost) && rawPost > 0 ? roundPrice(rawPost, marketPrice) : marketPrice;
 
         let accounts;
         if (editTwoAccountsToggle.checked) {
@@ -1515,30 +1752,35 @@
           accounts = [{ name: 'Primary', shares }];
         }
 
-        const presetMatch = PRESET_STOCKS.find((p) => p.ticker === ticker);
-        const volatility = presetMatch ? presetMatch.volatility : (isSubDollar(marketPrice) ? 0.018 : (oldStock.volatility || 0.0055));
+        const tickerChanged = ticker !== oldStock.ticker;
         const accountLayoutChanged = (accounts.length > 1) !== isMultiAccount(oldStock);
+        const presetMatch = PRESET_STOCKS.find((p) => p.ticker === ticker);
 
-        const updatedStock = {
+        state.stocks[idx] = {
           ticker,
           name,
           sector,
-          prevClose,
-          prePrice,
-          marketPrice,
-          postPrice,
-          volatility,
+          prevClose: tickerChanged ? (presetMatch ? presetMatch.prevClose : oldStock.prevClose) : oldStock.prevClose,
+          prePrice: tickerChanged ? (presetMatch ? presetMatch.prePrice : oldStock.prePrice) : oldStock.prePrice,
+          marketPrice: tickerChanged ? (presetMatch ? presetMatch.marketPrice : oldStock.marketPrice) : oldStock.marketPrice,
+          postPrice: tickerChanged ? (presetMatch ? presetMatch.postPrice : oldStock.postPrice) : oldStock.postPrice,
           shareStep: oldStock.shareStep || 10,
-          accounts
+          accounts,
+          sparkPre: tickerChanged ? [] : oldStock.sparkPre,
+          sparkMarket: tickerChanged ? [] : oldStock.sparkMarket,
+          sparkPost: tickerChanged ? [] : oldStock.sparkPost,
+          lastLiveTs: tickerChanged ? null : oldStock.lastLiveTs,
+          liveSource: tickerChanged ? null : oldStock.liveSource
         };
-        updatedStock.history1D = build1DSessionHistory(updatedStock);
-
-        state.stocks[idx] = updatedStock;
 
         saveState();
         closeEditModal();
         if (accountLayoutChanged) initCards();
         updateAllCardsUI(false);
+        if (tickerChanged) {
+          fetchAllLiveQuotes(true);
+          connectFinnhubWebSocket();
+        }
       });
 
       closeModalBtn.addEventListener('click', closeEditModal);
@@ -1550,24 +1792,48 @@
         if (e.key === 'Escape') {
           if (!editModal.classList.contains('hidden')) closeEditModal();
           if (!homeModal.classList.contains('hidden')) closeHomeModal();
+          if (!feedModal.classList.contains('hidden')) closeFeedModal();
         }
       });
 
-      function syncTimer() {
-        if (tickTimer) {
-          clearInterval(tickTimer);
-          tickTimer = null;
+      // Refresh immediately when returning to the app on phone/desktop
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.live) {
+          fetchAllLiveQuotes(false);
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (state.live && (!lastSyncTs || Date.now() - lastSyncTs > 5000)) {
+          fetchAllLiveQuotes(false);
+        }
+      });
+
+      function syncPolling() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
         }
         if (state.live) {
-          tickTimer = setInterval(tickPrices, 3000);
+          pollTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+              fetchAllLiveQuotes(false);
+            }
+          }, (state.pollSeconds || 15) * 1000);
         }
       }
 
-      registerHomeScreenMeta();
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
       renderFeedControls();
       initCards();
       updateAllCardsUI(false);
-      syncTimer();
+      syncPolling();
+      fetchAllLiveQuotes(false);
+      connectFinnhubWebSocket();
     })();
   </script>
 </body>
