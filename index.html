@@ -827,15 +827,23 @@
       }
 
       // ------------------------------------------------------------------
-      // REAL-TIME MARKET DATA ENGINE (Yahoo Finance Chart API + Finnhub WS)
+      // REAL-TIME MARKET DATA ENGINE (CNBC Live + CNN Charts + Yahoo + Finnhub)
       // ------------------------------------------------------------------
       const proxyCooldowns = {};
-      let jsonpSeq = 0;
+      let cnbcDirectFailed = false;
+      let cnnDirectFailed = false;
+      let lastChartSyncTs = 0;
       let pendingManualRefresh = false;
       let isManualFetch = false;
 
       function sleep(ms) {
         return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function parseNum(v) {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(String(v).replace(/,/g, '').trim());
+        return isFinite(n) && n > 0 ? n : null;
       }
 
       function getProxyList() {
@@ -846,33 +854,18 @@
           list.push({
             id: 'custom',
             name: 'Custom Proxy',
-            mode: 'fetch',
             timeoutMs: 7000,
-            staggerMs: 80,
             build: (u) => base + (shouldEncode ? encodeURIComponent(u) : u),
             unwrap: (json) => (json && typeof json.contents === 'string' ? JSON.parse(json.contents) : json)
           });
         }
-        list.push(
-          {
-            id: 'allorigins-json',
-            name: 'Yahoo Live (AllOrigins)',
-            mode: 'fetch',
-            timeoutMs: 6500,
-            staggerMs: 180,
-            build: (u) => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u),
-            unwrap: (json) => (json && typeof json.contents === 'string' ? JSON.parse(json.contents) : json)
-          },
-          {
-            id: 'allorigins-jsonp',
-            name: 'Yahoo Live (JSONP)',
-            mode: 'jsonp',
-            timeoutMs: 7000,
-            staggerMs: 180,
-            build: (u, cb) => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u) + '&callback=' + encodeURIComponent(cb),
-            unwrap: (json) => (json && typeof json.contents === 'string' ? JSON.parse(json.contents) : json)
-          }
-        );
+        list.push({
+          id: 'allorigins-json',
+          name: 'AllOrigins',
+          timeoutMs: 8500,
+          build: (u) => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u),
+          unwrap: (json) => (json && typeof json.contents === 'string' ? JSON.parse(json.contents) : json)
+        });
         return list;
       }
 
@@ -896,45 +889,120 @@
         }
       }
 
-      function fetchJsonpWithTimeout(buildUrl, timeoutMs = 7000) {
-        return new Promise((resolve, reject) => {
-          const cbName = `__stJsonp_${Date.now()}_${++jsonpSeq}`;
-          const script = document.createElement('script');
-          let settled = false;
-
-          const cleanup = () => {
-            if (script.parentNode) script.parentNode.removeChild(script);
-            try { delete window[cbName]; } catch { window[cbName] = undefined; }
-          };
-
-          const timer = setTimeout(() => {
-            if (settled) return;
-            settled = true;
-            cleanup();
-            reject(new Error('JSONP timeout'));
-          }, timeoutMs);
-
-          window[cbName] = (payload) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            cleanup();
-            resolve(payload);
-          };
-
-          script.async = true;
-          script.src = buildUrl(cbName);
-          script.onerror = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            cleanup();
-            reject(new Error('JSONP load failed'));
-          };
-          document.head.appendChild(script);
-        });
+      async function fetchViaProxy(targetUrl) {
+        const proxies = getProxyList();
+        let lastErr = new Error('Proxy unavailable');
+        for (const proxy of proxies) {
+          try {
+            const raw = await fetchJsonWithTimeout(proxy.build(targetUrl), proxy.timeoutMs || 8500);
+            const unwrapped = proxy.unwrap(raw);
+            if (!unwrapped) throw new Error('Empty proxy response');
+            return { data: unwrapped, proxyName: proxy.name };
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr;
       }
 
+      // 1. CNBC Multi-Symbol Live Quotes (all 3 stocks in ONE fast request, including Pre/Market/Post & OTC)
+      function parseCnbcQuotes(data) {
+        const rawList = data && data.FormattedQuoteResult && data.FormattedQuoteResult.FormattedQuote;
+        const list = Array.isArray(rawList) ? rawList : (rawList ? [rawList] : []);
+        const out = {};
+        for (const q of list) {
+          if (!q || !q.symbol || (q.code !== undefined && Number(q.code) !== 0)) continue;
+          const sym = String(q.symbol).toUpperCase();
+          const marketPrice = parseNum(q.last);
+          if (!marketPrice) continue;
+          const prevClose = parseNum(q.previous_day_closing) || marketPrice;
+          const ext = q.ExtendedMktQuote && typeof q.ExtendedMktQuote === 'object' ? q.ExtendedMktQuote : null;
+          const extPrice = ext ? parseNum(ext.last) : null;
+          const extType = ext && ext.type ? String(ext.type).toUpperCase() : '';
+          const status = String(q.curmktstatus || '').toUpperCase();
+
+          let detectedSession = null;
+          if (status === 'PRE_MKT' || extType === 'PRE_MKT') detectedSession = 'pre';
+          else if (status === 'POST_MKT' || extType === 'POST_MKT') detectedSession = 'post';
+          else if (status === 'REG_MKT') detectedSession = 'market';
+
+          out[sym] = {
+            name: q.name || q.shortName || null,
+            prevClose,
+            marketPrice,
+            prePrice: extType === 'PRE_MKT' && extPrice ? extPrice : null,
+            postPrice: extType === 'POST_MKT' && extPrice ? extPrice : null,
+            detectedSession
+          };
+        }
+        return out;
+      }
+
+      async function fetchCnbcBatchQuotes(tickers) {
+        if (!tickers.length) return null;
+        const target = `https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${encodeURIComponent(tickers.join('|'))}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1&_t=${Date.now()}`;
+
+        // Try direct browser fetch first (zero proxy, ~150ms)
+        if (!cnbcDirectFailed) {
+          try {
+            const data = await fetchJsonWithTimeout(target, 5000);
+            const parsed = parseCnbcQuotes(data);
+            if (Object.keys(parsed).length > 0) {
+              return { quotes: parsed, source: 'CNBC Live (Direct)' };
+            }
+          } catch {
+            cnbcDirectFailed = true;
+          }
+        }
+
+        // Single-request proxy fallback for all 3 tickers at once
+        const { data, proxyName } = await fetchViaProxy(target);
+        const parsed = parseCnbcQuotes(data);
+        if (Object.keys(parsed).length === 0) throw new Error('Empty CNBC quote payload');
+        return { quotes: parsed, source: `CNBC Live (${proxyName})` };
+      }
+
+      // 2. CNN Markets 1D Intraday Chart (direct zero-proxy Pre/Market/Post sparklines & Pre-Market close)
+      function parseCnnChart(data) {
+        if (!Array.isArray(data) || !data.length) return null;
+        const preBars = [];
+        const regBars = [];
+        const postBars = [];
+        for (const pt of data) {
+          const val = parseNum(pt && pt.current_price);
+          if (!val) continue;
+          const st = String((pt && pt.market_status) || '').toUpperCase();
+          if (st.includes('PRE')) preBars.push(val);
+          else if (st.includes('POST') || st.includes('AFTER')) postBars.push(val);
+          else regBars.push(val);
+        }
+        if (!preBars.length && !regBars.length && !postBars.length) return null;
+        return {
+          prePrice: preBars.length ? preBars[preBars.length - 1] : null,
+          marketPrice: regBars.length ? regBars[regBars.length - 1] : null,
+          postPrice: postBars.length ? postBars[postBars.length - 1] : null,
+          sparkPre: preBars,
+          sparkMarket: regBars,
+          sparkPost: postBars
+        };
+      }
+
+      async function fetchCnnIntradayChart(ticker) {
+        if (cnnDirectFailed) return null;
+        const url = `https://production.dataviz.cnn.io/charting/instruments/${encodeURIComponent(ticker)}/1D/true`;
+        try {
+          const data = await fetchJsonWithTimeout(url, 5000);
+          return parseCnnChart(data);
+        } catch (err) {
+          // 404 just means CNN doesn't carry that symbol (e.g. OTC); network/CORS error disables direct CNN
+          if (!err || !err.httpStatus) {
+            cnnDirectFailed = true;
+          }
+          return null;
+        }
+      }
+
+      // 3. Yahoo Finance Chart Backup (Pre/Market/Post + sparklines via proxy)
       function parseYahooChart(data) {
         const result = data && data.chart && data.chart.result && data.chart.result[0];
         if (!result || !result.meta) return null;
@@ -967,12 +1035,9 @@
           }
         }
 
-        // Detect active trading session directly from exchange trading periods
         const nowSec = Math.floor(Date.now() / 1000);
         const hasPrePost = meta.hasPrePostMarketData !== false;
-        const fulldayPrice = (typeof meta.fulldayPrice === 'number' && isFinite(meta.fulldayPrice) && meta.fulldayPrice > 0)
-          ? meta.fulldayPrice
-          : null;
+        const fulldayPrice = parseNum(meta.fulldayPrice);
 
         let detectedSession = null;
         if (prePeriod.start && prePeriod.end && nowSec >= prePeriod.start && nowSec < prePeriod.end) {
@@ -981,7 +1046,7 @@
           detectedSession = 'market';
         } else if (postPeriod.start && postPeriod.end && nowSec >= postPeriod.start && nowSec <= postPeriod.end) {
           detectedSession = 'post';
-        } else if (postBars.length > 0 || (typeof meta.postMarketPrice === 'number' && meta.postMarketPrice > 0) || (hasPrePost && fulldayPrice && regPeriod.end && nowSec >= regPeriod.end)) {
+        } else if (postBars.length > 0 || parseNum(meta.postMarketPrice) || (hasPrePost && fulldayPrice && regPeriod.end && nowSec >= regPeriod.end)) {
           detectedSession = 'post';
         } else {
           detectedSession = 'market';
@@ -989,41 +1054,17 @@
 
         const prevClose = Number(meta.chartPreviousClose ?? meta.previousClose ?? regBars[0] ?? meta.regularMarketPrice);
         const marketPrice = Number(meta.regularMarketPrice ?? (regBars.length ? regBars[regBars.length - 1] : prevClose));
-
-        let prePrice;
-        if (typeof meta.preMarketPrice === 'number' && meta.preMarketPrice > 0) {
-          prePrice = meta.preMarketPrice;
-        } else if (detectedSession === 'pre' && hasPrePost && fulldayPrice) {
-          prePrice = fulldayPrice;
-        } else if (preBars.length) {
-          prePrice = preBars[preBars.length - 1];
-        } else {
-          prePrice = prevClose;
-        }
-
-        let postPrice;
-        if (typeof meta.postMarketPrice === 'number' && meta.postMarketPrice > 0) {
-          postPrice = meta.postMarketPrice;
-        } else if (detectedSession === 'post' && hasPrePost && fulldayPrice) {
-          postPrice = fulldayPrice;
-        } else if (postBars.length) {
-          postPrice = postBars[postBars.length - 1];
-        } else {
-          postPrice = marketPrice;
-        }
+        const prePrice = parseNum(meta.preMarketPrice)
+          || (detectedSession === 'pre' && hasPrePost && fulldayPrice ? fulldayPrice : null)
+          || (preBars.length ? preBars[preBars.length - 1] : prevClose);
+        const postPrice = parseNum(meta.postMarketPrice)
+          || (detectedSession === 'post' && hasPrePost && fulldayPrice ? fulldayPrice : null)
+          || (postBars.length ? postBars[postBars.length - 1] : marketPrice);
 
         if (!isFinite(marketPrice) || marketPrice <= 0) return null;
 
-        // Keep live extended-hours sparkline tip aligned with real-time fulldayPrice
-        if (detectedSession === 'pre' && hasPrePost && preBars.length && preBars[preBars.length - 1] !== prePrice) {
-          preBars.push(prePrice);
-        } else if (detectedSession === 'post' && hasPrePost && postBars.length && postBars[postBars.length - 1] !== postPrice) {
-          postBars.push(postPrice);
-        }
-
         return {
           name: meta.shortName || meta.longName || null,
-          exchange: meta.exchangeName || null,
           prevClose: isFinite(prevClose) && prevClose > 0 ? prevClose : marketPrice,
           prePrice: isFinite(prePrice) && prePrice > 0 ? prePrice : prevClose,
           marketPrice,
@@ -1031,114 +1072,23 @@
           sparkPre: preBars,
           sparkMarket: regBars,
           sparkPost: postBars,
-          detectedSession,
-          marketTimeMs: meta.regularMarketTime ? meta.regularMarketTime * 1000 : Date.now()
+          detectedSession
         };
       }
 
-      async function requestViaProxy(proxy, targetUrl) {
-        let raw;
-        if (proxy.mode === 'jsonp') {
-          raw = await fetchJsonpWithTimeout((cb) => proxy.build(targetUrl, cb), proxy.timeoutMs || 7000);
-        } else {
-          raw = await fetchJsonWithTimeout(proxy.build(targetUrl), proxy.timeoutMs || 6500);
-        }
-        return proxy.unwrap(raw);
-      }
-
-      async function tryProxyChartFetch(proxy, pIdx, host, ticker, tsBust) {
-        // interval=5m keeps payload ~5x smaller & faster while meta.regularMarketPrice/fulldayPrice remain exact real-time ticks
-        const target = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=5m&range=1d&includePrePost=true&_t=${tsBust}`;
-        const unwrapped = await requestViaProxy(proxy, target);
-        const parsed = parseYahooChart(unwrapped);
-        if (!parsed) throw new Error('Empty quote payload');
-        preferredProxyIdx = pIdx;
-        delete proxyCooldowns[proxy.id];
-        return { ...parsed, source: proxy.name, staggerMs: proxy.staggerMs || 180 };
-      }
-
-      function getOrderedProxyIndices(proxies) {
-        const now = Date.now();
-        const order = [];
-        if (preferredProxyIdx >= 0 && preferredProxyIdx < proxies.length) {
-          order.push(preferredProxyIdx);
-        }
-        for (let i = 0; i < proxies.length; i++) {
-          if (i !== preferredProxyIdx) order.push(i);
-        }
-        const available = order.filter((idx) => (proxyCooldowns[proxies[idx].id] || 0) <= now);
-        return available.length > 0 ? available : order;
-      }
-
       async function fetchYahooQuote(ticker) {
-        const proxies = getProxyList();
-        const order = getOrderedProxyIndices(proxies);
-        let lastErr = new Error('No working quote proxy');
-
-        for (let step = 0; step < order.length; step++) {
-          const pIdx = order[step];
-          const proxy = proxies[pIdx];
-          const host = step % 2 === 0 ? 'query1.finance.yahoo.com' : 'query2.finance.yahoo.com';
-          try {
-            return await tryProxyChartFetch(proxy, pIdx, host, ticker, Date.now());
-          } catch (err) {
-            lastErr = err;
-            const status = err && err.httpStatus;
-            if (status === 400 || status === 401 || status === 403) {
-              proxyCooldowns[proxy.id] = Date.now() + 5 * 60 * 1000;
-            } else {
-              proxyCooldowns[proxy.id] = Date.now() + 15 * 1000;
-            }
-          }
-        }
-        throw lastErr;
-      }
-
-      // Single-request batch backup via Yahoo v8/finance/spark (regular-session prices)
-      async function fetchYahooBatchSpark(tickers) {
-        if (!tickers.length) return {};
-        const proxies = getProxyList();
-        const order = getOrderedProxyIndices(proxies);
-        const target = `https://query1.finance.yahoo.com/v8/finance/spark?symbols=${encodeURIComponent(tickers.join(','))}&range=1d&interval=5m&_t=${Date.now()}`;
-
-        for (const pIdx of order) {
-          const proxy = proxies[pIdx];
-          try {
-            const data = await requestViaProxy(proxy, target);
-            if (!data || typeof data !== 'object') continue;
-            const out = {};
-            tickers.forEach((sym) => {
-              const entry = data[sym];
-              if (!entry || !Array.isArray(entry.close)) return;
-              const closes = entry.close.filter((v) => typeof v === 'number' && isFinite(v) && v > 0);
-              if (!closes.length) return;
-              const lastPrice = closes[closes.length - 1];
-              const prevClose = (typeof entry.chartPreviousClose === 'number' && entry.chartPreviousClose > 0)
-                ? entry.chartPreviousClose
-                : (typeof entry.previousClose === 'number' && entry.previousClose > 0 ? entry.previousClose : closes[0]);
-              out[sym] = {
-                prevClose,
-                marketPrice: lastPrice,
-                sparkMarket: closes,
-                source: proxy.name
-              };
-            });
-            if (Object.keys(out).length > 0) {
-              preferredProxyIdx = pIdx;
-              return out;
-            }
-          } catch {
-            // Try next proxy
-          }
-        }
-        return {};
+        const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=5m&range=1d&includePrePost=true&_t=${Date.now()}`;
+        const { data, proxyName } = await fetchViaProxy(target);
+        const parsed = parseYahooChart(data);
+        if (!parsed) throw new Error('Empty Yahoo quote');
+        return { ...parsed, source: `Yahoo Live (${proxyName})` };
       }
 
       async function fetchFinnhubRestQuote(ticker) {
         if (!state.finnhubKey) return null;
         try {
           const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${encodeURIComponent(state.finnhubKey)}`;
-          const data = await fetchJsonWithTimeout(url, 6000);
+          const data = await fetchJsonWithTimeout(url, 5500);
           if (!data || typeof data.c !== 'number' || data.c <= 0) return null;
           return {
             current: data.c,
@@ -1146,6 +1096,56 @@
           };
         } catch {
           return null;
+        }
+      }
+
+      function appendSparkTick(arr, price) {
+        if (!Array.isArray(arr) || !isFinite(price) || price <= 0) return;
+        if (arr.length === 0 || arr[arr.length - 1] !== price) {
+          arr.push(price);
+          if (arr.length > 240) arr.shift();
+        }
+      }
+
+      async function refreshIntradayChartsInBackground(force = false) {
+        const now = Date.now();
+        if (!force && lastChartSyncTs && now - lastChartSyncTs < 120000) return;
+        lastChartSyncTs = now;
+
+        let anyUpdated = false;
+        await Promise.all(state.stocks.map(async (s) => {
+          const cnn = await fetchCnnIntradayChart(s.ticker);
+          if (cnn) {
+            if (cnn.sparkPre.length) s.sparkPre = cnn.sparkPre;
+            if (cnn.sparkMarket.length) s.sparkMarket = cnn.sparkMarket;
+            if (cnn.sparkPost.length) s.sparkPost = cnn.sparkPost;
+            // Populate today's Pre-Market price if CNBC is currently in Market/Post and didn't include Pre
+            if (cnn.prePrice && (s.prePrice === s.prevClose || !s.sparkPre.length)) {
+              s.prePrice = cnn.prePrice;
+            } else if (cnn.prePrice && state.session !== 'pre') {
+              s.prePrice = cnn.prePrice;
+            }
+            anyUpdated = true;
+            return;
+          }
+          // For tickers CNN doesn't carry (e.g. OTC DVLT), fetch 1 lightweight Yahoo 5m chart if sparkline is empty
+          if (!s.sparkMarket || s.sparkMarket.length < 3) {
+            try {
+              const yq = await fetchYahooQuote(s.ticker);
+              if (yq.sparkPre.length) s.sparkPre = yq.sparkPre;
+              if (yq.sparkMarket.length) s.sparkMarket = yq.sparkMarket;
+              if (yq.sparkPost.length) s.sparkPost = yq.sparkPost;
+              if (yq.prePrice && state.session !== 'pre') s.prePrice = yq.prePrice;
+              anyUpdated = true;
+            } catch {
+              // Non-critical: live price is already synced from CNBC
+            }
+          }
+        }));
+
+        if (anyUpdated) {
+          saveState();
+          updateAllCardsUI(false);
         }
       }
 
@@ -1165,6 +1165,8 @@
         refreshNowBtn.textContent = 'Syncing…';
         if (manual) {
           Object.keys(proxyCooldowns).forEach((k) => delete proxyCooldowns[k]);
+          cnbcDirectFailed = false;
+          cnnDirectFailed = false;
         }
         renderFeedControls();
 
@@ -1175,115 +1177,98 @@
           const errors = [];
           const syncedFlags = state.stocks.map(() => false);
           const oldActives = state.stocks.map((s) => getActivePrice(s));
+          const tickers = state.stocks.map((s) => s.ticker);
 
-          async function syncSingleStock(idx) {
+          // Step 1: Fast 1-request CNBC multi-symbol live batch (all 3 stocks at once)
+          try {
+            const cnbcRes = await fetchCnbcBatchQuotes(tickers);
+            if (cnbcRes && cnbcRes.quotes) {
+              state.stocks.forEach((s, idx) => {
+                const q = cnbcRes.quotes[s.ticker];
+                if (!q) return;
+                s.prevClose = q.prevClose;
+                s.marketPrice = q.marketPrice;
+                if (q.prePrice) {
+                  s.prePrice = q.prePrice;
+                } else if (!s.prePrice || !s.sparkPre || !s.sparkPre.length) {
+                  s.prePrice = q.prevClose;
+                }
+                if (q.postPrice) {
+                  s.postPrice = q.postPrice;
+                } else if (q.detectedSession !== 'post' || !s.postPrice) {
+                  s.postPrice = q.marketPrice;
+                }
+                if (q.name && (!s.name || s.name === s.ticker)) s.name = q.name;
+
+                if (q.detectedSession === 'pre' && q.prePrice) appendSparkTick(s.sparkPre, q.prePrice);
+                else if (q.detectedSession === 'post' && q.postPrice) appendSparkTick(s.sparkPost, q.postPrice);
+                else appendSparkTick(s.sparkMarket, q.marketPrice);
+
+                s.lastLiveTs = Date.now();
+                s.liveSource = cnbcRes.source;
+                activeSourceLabel = state.finnhubKey ? `${cnbcRes.source} + Finnhub` : cnbcRes.source;
+                if (!detectedExchangeSession && q.detectedSession && s.ticker !== 'DVLT') {
+                  detectedExchangeSession = q.detectedSession;
+                }
+                syncedFlags[idx] = true;
+              });
+            }
+          } catch (err) {
+            errors.push(`CNBC: ${err.message || 'fetch failed'}`);
+          }
+
+          // Step 2: Optional Finnhub REST overlay (if user entered a free Finnhub key)
+          if (state.finnhubKey) {
+            await Promise.all(state.stocks.map(async (s, idx) => {
+              const fQuote = await fetchFinnhubRestQuote(s.ticker);
+              if (!fQuote) return;
+              if (!syncedFlags[idx]) {
+                s.prevClose = fQuote.prevClose;
+                s.marketPrice = fQuote.current;
+                s.postPrice = fQuote.current;
+                if (!s.prePrice) s.prePrice = fQuote.prevClose;
+                s.lastLiveTs = Date.now();
+                s.liveSource = 'Finnhub Live';
+                activeSourceLabel = 'Finnhub Live';
+                syncedFlags[idx] = true;
+              } else {
+                const liveSess = detectedExchangeSession || state.session;
+                if (liveSess === 'market') s.marketPrice = fQuote.current;
+                else if (liveSess === 'post') s.postPrice = fQuote.current;
+                else if (liveSess === 'pre') s.prePrice = fQuote.current;
+              }
+            }));
+          }
+
+          // Step 3: Yahoo Finance 5m fallback ONLY for any stock still missing
+          const missingIndices = syncedFlags
+            .map((ok, i) => (ok ? -1 : i))
+            .filter((i) => i >= 0);
+
+          for (let m = 0; m < missingIndices.length; m++) {
+            const idx = missingIndices[m];
             const s = state.stocks[idx];
             try {
-              const [yQuote, fQuote] = await Promise.all([
-                fetchYahooQuote(s.ticker).catch((e) => {
-                  errors[idx] = `${s.ticker}: ${e.message || 'fetch failed'}`;
-                  return null;
-                }),
-                fetchFinnhubRestQuote(s.ticker)
-              ]);
-
-              if (yQuote) {
-                s.prevClose = yQuote.prevClose;
-                s.prePrice = yQuote.prePrice;
-                s.marketPrice = yQuote.marketPrice;
-                s.postPrice = yQuote.postPrice;
-                s.sparkPre = yQuote.sparkPre;
-                s.sparkMarket = yQuote.sparkMarket;
-                s.sparkPost = yQuote.sparkPost;
-                if (yQuote.name && (!s.name || s.name === s.ticker)) s.name = yQuote.name;
-                s.lastLiveTs = Date.now();
-                s.liveSource = yQuote.source;
-                activeSourceLabel = state.finnhubKey ? `${yQuote.source} + Finnhub` : yQuote.source;
-                if (!detectedExchangeSession && yQuote.detectedSession && s.ticker !== 'DVLT') {
-                  detectedExchangeSession = yQuote.detectedSession;
-                }
-                syncedFlags[idx] = true;
-                errors[idx] = null;
+              const yQuote = await fetchYahooQuote(s.ticker);
+              s.prevClose = yQuote.prevClose;
+              s.prePrice = yQuote.prePrice;
+              s.marketPrice = yQuote.marketPrice;
+              s.postPrice = yQuote.postPrice;
+              if (yQuote.sparkPre.length) s.sparkPre = yQuote.sparkPre;
+              if (yQuote.sparkMarket.length) s.sparkMarket = yQuote.sparkMarket;
+              if (yQuote.sparkPost.length) s.sparkPost = yQuote.sparkPost;
+              if (yQuote.name && (!s.name || s.name === s.ticker)) s.name = yQuote.name;
+              s.lastLiveTs = Date.now();
+              s.liveSource = yQuote.source;
+              activeSourceLabel = state.finnhubKey ? `${yQuote.source} + Finnhub` : yQuote.source;
+              if (!detectedExchangeSession && yQuote.detectedSession && s.ticker !== 'DVLT') {
+                detectedExchangeSession = yQuote.detectedSession;
               }
-
-              if (fQuote) {
-                if (!yQuote) {
-                  s.prevClose = fQuote.prevClose;
-                  s.marketPrice = fQuote.current;
-                  s.postPrice = fQuote.current;
-                  if (!s.prePrice) s.prePrice = fQuote.prevClose;
-                  s.lastLiveTs = Date.now();
-                  s.liveSource = 'Finnhub Live';
-                  activeSourceLabel = 'Finnhub Live';
-                  syncedFlags[idx] = true;
-                  errors[idx] = null;
-                } else {
-                  const liveSess = detectedExchangeSession || state.session;
-                  if (liveSess === 'market') s.marketPrice = fQuote.current;
-                  else if (liveSess === 'post') s.postPrice = fQuote.current;
-                  else if (liveSess === 'pre') s.prePrice = fQuote.current;
-                }
-              }
-
-              return yQuote ? (yQuote.staggerMs || 180) : 220;
+              syncedFlags[idx] = true;
             } catch (err) {
-              errors[idx] = `${s.ticker}: ${err.message || 'error'}`;
-              return 220;
+              errors.push(`${s.ticker}: ${err.message || 'fetch failed'}`);
             }
-          }
-
-          // Pass 1: sequential staggered fetches to avoid concurrent proxy rate limits
-          for (let idx = 0; idx < state.stocks.length; idx++) {
-            const waitMs = await syncSingleStock(idx);
-            if (syncedFlags[idx]) {
-              if (detectedExchangeSession && !state.sessionPinned) {
-                state.session = detectedExchangeSession;
-              }
-              updateAllCardsUI(false);
-            }
-            if (idx < state.stocks.length - 1) {
-              await sleep(waitMs);
-            }
-          }
-
-          // Pass 2: single automatic retry for any ticker that hit a transient hiccup
-          const retryIndices = syncedFlags
-            .map((ok, i) => (ok ? -1 : i))
-            .filter((i) => i >= 0);
-
-          if (retryIndices.length > 0) {
-            await sleep(450);
-            for (let r = 0; r < retryIndices.length; r++) {
-              await syncSingleStock(retryIndices[r]);
-              if (r < retryIndices.length - 1) {
-                await sleep(220);
-              }
-            }
-          }
-
-          // Pass 3: single-request Yahoo spark batch backup for any still-missing symbols
-          const stillMissing = syncedFlags
-            .map((ok, i) => (ok ? -1 : i))
-            .filter((i) => i >= 0);
-
-          if (stillMissing.length > 0) {
-            const sparkMap = await fetchYahooBatchSpark(stillMissing.map((i) => state.stocks[i].ticker));
-            stillMissing.forEach((idx) => {
-              const s = state.stocks[idx];
-              const sp = sparkMap[s.ticker];
-              if (sp) {
-                s.prevClose = sp.prevClose;
-                s.marketPrice = sp.marketPrice;
-                if (!s.postPrice || s.ticker === 'DVLT') s.postPrice = sp.marketPrice;
-                if (!s.prePrice) s.prePrice = sp.prevClose;
-                if (sp.sparkMarket && sp.sparkMarket.length) s.sparkMarket = sp.sparkMarket;
-                s.lastLiveTs = Date.now();
-                s.liveSource = sp.source;
-                activeSourceLabel = sp.source;
-                syncedFlags[idx] = true;
-                errors[idx] = null;
-              }
-            });
+            if (m < missingIndices.length - 1) await sleep(180);
           }
 
           successCount = syncedFlags.filter(Boolean).length;
@@ -1315,6 +1300,10 @@
           renderFeedControls();
           updateAllCardsUI(successCount > 0);
           updateFeedModalDetails();
+          if (successCount > 0) {
+            // Non-blocking background refresh of full 1D sparklines & Pre-Market close
+            refreshIntradayChartsInBackground(manual);
+          }
           if (pendingManualRefresh) {
             pendingManualRefresh = false;
             setTimeout(() => fetchAllLiveQuotes(true), 100);
